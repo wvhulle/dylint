@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use dylint_internal::{
     clippy_utils::{Rev, Revs, clippy_repository},
     env,
@@ -7,9 +7,10 @@ use dylint_internal::{
 use git2::Oid;
 use proc_macro2::TokenTree;
 use std::{
+    env::var_os,
     fs::{OpenOptions, read_to_string, write},
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
 };
 use syn::{Item, ItemMacro, Macro, parse_file};
@@ -28,8 +29,12 @@ pub fn build() -> Result<()> {
             .with_context(|| format!("`write` failed for `{}`", path_buf.display()))?;
         return Ok(());
     };
-    let rev = rev_from_channel(&channel)?;
-    let sym_rs = clippy_utils_sym_rs(rev.oid)?;
+    let sym_rs = if let Some(clippy_source) = var_os(env::DYLINT_CLIPPY_SOURCE) {
+        supplied_clippy_utils_sym_rs(&PathBuf::from(clippy_source))?
+    } else {
+        let rev = rev_from_channel(&channel)?;
+        clippy_utils_sym_rs(rev.oid)?
+    };
     let quoted_symbols = quoted_symbols(&sym_rs)?;
     let mut file = OpenOptions::new()
         .create(true)
@@ -76,6 +81,18 @@ fn rev_from_channel(channel: &str) -> Result<Rev> {
         Some(result) => result,
         None => Err(anyhow!("Could not find revision for channel {channel}")),
     }
+}
+
+fn supplied_clippy_utils_sym_rs(clippy_source: &Path) -> Result<String> {
+    ensure!(
+        clippy_source.is_absolute(),
+        "{} contains `{}`, which is not absolute",
+        env::DYLINT_CLIPPY_SOURCE,
+        clippy_source.display()
+    );
+    let sym_path = clippy_source.join("clippy_utils/src/sym.rs");
+    read_to_string(&sym_path)
+        .with_context(|| format!("`read_to_string` failed for `{}`", sym_path.display()))
 }
 
 fn clippy_utils_sym_rs(rev: Oid) -> Result<String> {
