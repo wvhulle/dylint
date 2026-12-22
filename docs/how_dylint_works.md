@@ -5,6 +5,7 @@
 - [How libraries are found]
 - [Library requirements]
 - [Limitations]
+- [Running a driver without `cargo-dylint`]
 
 ## How libraries are found
 
@@ -76,7 +77,30 @@ To run a library's lints on a package, Dylint tries to build the package with th
 
 One way this problem can manifest itself is if you try to run one library's lints on the source code of another library. That is, if two libraries use different toolchains, they may not be applicable to each other.
 
+## Running a driver without `cargo-dylint`
+
+`cargo-dylint` finds or builds a driver and the libraries, then runs `cargo check` with the driver as a compiler wrapper. A tool that has already built both can make the same call itself. The driver reads the following environment variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `RUSTC_WORKSPACE_WRAPPER` | Read by Cargo. Set it to the path of the driver. |
+| `DYLINT_LIBS` | A JSON array of paths to the libraries to load. Each file name must have the form `DLL_PREFIX LIBRARY_NAME '@' TOOLCHAIN DLL_SUFFIX`, and each library must have been built with the driver's toolchain. |
+| `DYLINT_RUSTFLAGS` | Whitespace-separated flags appended to each compiler invocation, e.g., `--deny warnings`. |
+| `DYLINT_NO_DEPS` | If set to a value other than `0`, lints are registered only for primary packages. |
+| `DYLINT_TOML` | The contents of a `dylint.toml` file. If unset, libraries look for the file in the workspace root. |
+| `DYLINT_LIST` | If set to a value other than `0`, the driver prints the lints that each library registers. |
+| `RUSTUP_HOME` and `RUSTUP_TOOLCHAIN` | If both are set, the sysroot is `$RUSTUP_HOME/toolchains/$RUSTUP_TOOLCHAIN`. Otherwise, the driver uses the compiler's default sysroot. |
+
+For example:
+
+```sh
+RUSTC_WORKSPACE_WRAPPER=/path/to/dylint-driver \
+DYLINT_LIBS='["/path/to/libfoo@nightly-2026-11-12-x86_64-unknown-linux-gnu.so"]' \
+cargo check
+```
+
 [How libraries are found]: #how-libraries-are-found
+[Running a driver without `cargo-dylint`]: #running-a-driver-without-cargo-dylint
 [Library requirements]: #library-requirements
 [Limitations]: #limitations
 [README.md]: ../README.md

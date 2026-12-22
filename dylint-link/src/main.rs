@@ -43,7 +43,7 @@ fn main() -> Result<()> {
         && let Some(lib_name) = parse_plain_path(&plain_path)
         && let cargo_crate_name = env::var(env::CARGO_CRATE_NAME)?
         && lib_name == cargo_crate_name
-        && let rustup_toolchain = env::var(env::RUSTUP_TOOLCHAIN)?
+        && let Ok(rustup_toolchain) = env::var(env::RUSTUP_TOOLCHAIN)
     {
         copy_library(&plain_path, &lib_name, &rustup_toolchain)?;
     }
@@ -52,8 +52,9 @@ fn main() -> Result<()> {
 }
 
 fn linker() -> Result<PathBuf> {
-    let rustup_toolchain = env::var(env::RUSTUP_TOOLCHAIN)?;
-    let target = parse_toolchain(&rustup_toolchain)
+    let target = env::var(env::RUSTUP_TOOLCHAIN)
+        .ok()
+        .and_then(|rustup_toolchain| parse_toolchain(&rustup_toolchain))
         .map_or_else(|| env!("TARGET").to_owned(), |(_, target)| target);
     let cargo_home = cargo_home().with_context(|| "Could not determine `CARGO_HOME`")?;
     let config_toml = cargo_home.join("config.toml");
